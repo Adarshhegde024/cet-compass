@@ -28,7 +28,7 @@ npm run dev                  # http://localhost:8080
 ## Set up Supabase (one time)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL editor** → run `supabase/migrations/20261127000001_init.sql`. It creates the tables and the row-level security rules, and it's safe to run again.
+2. **Database:** run the files in `supabase/migrations/` in order (SQL editor, or `supabase db push`). They create the tables and row-level security rules, and are safe to re-run. The live project already has all of them applied.
 3. The project URL and publishable key are built into `src/lib/supabase.ts` (both are public by design). To use a different project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Vite only reads `VITE_` variables, not `NEXT_PUBLIC_` ones.
 4. **Authentication → URL Configuration** → set the Site URL to your deployed address and add `https://your-site/reset-password` and `https://your-site/dashboard` to the redirect URLs.
 5. Register on the site, then make yourself admin (SQL editor):
