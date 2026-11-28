@@ -1,73 +1,90 @@
-# Welcome to your Lovable project
+# CET Navigator
 
-## Project info
+A free KCET (Karnataka CET) counselling companion for engineering aspirants:
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+- **College predictor**: enter your rank and category and see *safe / likely / reach* college + branch options, using KEA's published closing ranks for every reservation column you're eligible for (your category, its general column, GM-with-quota, and GM).
+- **College explorer**: every college with branch-wise General Merit closing ranks.
+- **AI counsellor**: a Gemini-powered chat that answers counselling questions using *your* predicted options. The key stays on the server.
+- **Student accounts**: register, log in, reset password, save rank/category/branches, keep a shortlist for option entry.
+- **Admin import**: upload KEA cutoff sheets as CSV; no code changes needed each year.
 
-## How can I edit this code?
+Built with React 18, Vite, TypeScript, Tailwind + shadcn/ui, TanStack Query and Supabase (Postgres, Auth, Edge Functions).
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Run locally
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+npm run dev                  # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server |
+| `npm run build` | Production build to `dist/` |
+| `npm test` | Unit tests (predictor rules, category codes, CSV import) |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Set up Supabase (one time)
 
-**Use GitHub Codespaces**
+1. Create a project at [supabase.com](https://supabase.com).
+2. **SQL editor** → run `supabase/migrations/20261127000001_init.sql`. It creates the tables and the row-level security rules, and it's safe to run again.
+3. The project URL and publishable key are built into `src/lib/supabase.ts` (both are public by design). To use a different project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Vite only reads `VITE_` variables, not `NEXT_PUBLIC_` ones.
+4. **Authentication → URL Configuration** → set the Site URL to your deployed address and add `https://your-site/reset-password` and `https://your-site/dashboard` to the redirect URLs.
+5. Register on the site, then make yourself admin (SQL editor):
+   ```sql
+   update public.profiles set is_admin = true
+   where id = (select id from auth.users where email = 'you@example.com');
+   ```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+### AI counsellor (Gemini)
 
-## What technologies are used for this project?
+```sh
+npm i -g supabase
+supabase link --project-ref <your-project-ref>
+supabase secrets set GEMINI_API_KEY=<key from aistudio.google.com>
+# optional: supabase secrets set GEMINI_MODEL=gemini-flash-latest ALLOWED_ORIGIN=https://your-site
+supabase functions deploy counsellor
+```
 
-This project is built with:
+## Importing cutoff data
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+Sign in as admin → **Dashboard → Admin: import cutoff data**, choose the year and round, and upload a CSV.
 
-## How can I deploy this project?
+**Wide layout** (same shape as KEA's cutoff PDFs): one row per college + branch, one column per category. Start from [`docs/cutoff-template.csv`](docs/cutoff-template.csv):
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+```
+college_code,college_name,city,type,branch_code,branch_name,GM,GMK,GMR,1G,...,STR
+```
 
-## Can I connect a custom domain to my Lovable project?
+**Long layout**: one row per closing rank:
 
-Yes, you can!
+```
+year,round,college_code,college_name,city,type,branch_code,branch_name,category,closing_rank
+```
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+Notes: headers are case-insensitive ("College Code", "Course Name" also work); empty cells and `--` mean "no allotment" and are skipped; `type` is one of Government, Aided, Private, University, Autonomous. Every row is validated before anything is saved, and errors are listed with line numbers.
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+## How predictions work
+
+For each college + branch, the predictor takes the highest closing rank among the columns you're eligible for, then compares it to your rank:
+
+- **Safe**: your rank ≤ 85% of the closing rank
+- **Likely**: your rank ≤ the closing rank
+- **Reach**: up to 15% past the closing rank
+
+Closing ranks change every year, so these are estimates, not guarantees. The site says so next to every result.
+
+## Project structure
+
+```
+src/lib/predictor.ts    prediction rules (unit-tested)
+src/lib/kcet.ts         KEA category codes and eligibility
+src/lib/cutoffCsv.ts    CSV import parser (unit-tested)
+src/lib/data.ts         Supabase queries
+src/pages/              Home, Predictor, Colleges, Counsellor, Dashboard, Admin, Auth, ...
+supabase/migrations/    database schema + row-level security
+supabase/functions/     counsellor edge function (Gemini)
+```
+
+CET Navigator is an independent student project and is not affiliated with KEA.

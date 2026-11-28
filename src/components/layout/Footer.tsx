@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { GraduationCap, Mail, MapPin, Phone } from "lucide-react";
+import { ExternalLink, GraduationCap, MapPin } from "lucide-react";
 
 export const Footer = () => {
   return (
@@ -17,7 +17,7 @@ export const Footer = () => {
               </span>
             </Link>
             <p className="text-muted-foreground text-sm">
-              Navigate your KCET journey with confidence. Your AI-powered companion for smarter college decisions.
+              A free KCET counselling companion: college predictor, closing ranks and an AI counsellor.
             </p>
           </div>
 
@@ -28,6 +28,7 @@ export const Footer = () => {
               {[
                 { href: "/", label: "Home" },
                 { href: "/how-it-works", label: "How CET Works" },
+                { href: "/predictor", label: "College Predictor" },
                 { href: "/colleges", label: "Explore Colleges" },
                 { href: "/about", label: "About Us" },
               ].map((link) => (
@@ -50,7 +51,7 @@ export const Footer = () => {
               {[
                 { href: "/auth", label: "Student Login" },
                 { href: "/auth?mode=register", label: "Register" },
-                { href: "/admin", label: "Admin Portal" },
+                { href: "/counsellor", label: "AI Counsellor" },
               ].map((link) => (
                 <li key={link.href}>
                   <Link
@@ -73,12 +74,10 @@ export const Footer = () => {
                 Karnataka, India
               </li>
               <li className="flex items-center gap-2 text-muted-foreground text-sm">
-                <Mail className="h-4 w-4 text-primary" />
-                support@cetnavigator.in
-              </li>
-              <li className="flex items-center gap-2 text-muted-foreground text-sm">
-                <Phone className="h-4 w-4 text-primary" />
-                +91 98765 43210
+                <ExternalLink className="h-4 w-4 text-primary" />
+                <a href="https://cetonline.karnataka.gov.in/kea/" target="_blank" rel="noopener noreferrer" className="hover:text-primary">
+                  Official KEA website
+                </a>
               </li>
             </ul>
           </div>
@@ -87,7 +86,7 @@ export const Footer = () => {
         <div className="mt-12 pt-8 border-t">
           <div className="flex flex-col md:flex-row justify-between items-center gap-4">
             <p className="text-muted-foreground text-sm">
-              © {new Date().getFullYear()} CET Navigator. All rights reserved.
+              © {new Date().getFullYear()} CET Navigator. Not affiliated with KEA.
             </p>
             <div className="flex gap-6">
               <Link to="/privacy" className="text-muted-foreground hover:text-primary text-sm transition-colors">

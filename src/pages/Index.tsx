@@ -1,4 +1,8 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CategoryPicker } from "@/components/predictor/CategoryPicker";
 import { motion } from "framer-motion";
 import {
   GraduationCap,
@@ -20,22 +24,22 @@ const features = [
   {
     icon: Brain,
     title: "AI-Powered Counselling",
-    description: "Get personalized guidance from our intelligent chatbot that understands your needs and aspirations.",
+    description: "Ask questions about option entry, rounds and documents. Answers use your own predicted options.",
   },
   {
     icon: Building2,
-    title: "500+ Colleges",
-    description: "Explore every engineering college in Karnataka with detailed information and cutoff trends.",
+    title: "College Explorer",
+    description: "Browse Karnataka engineering colleges with branch-wise closing ranks from KEA counselling.",
   },
   {
     icon: TrendingUp,
     title: "Smart Recommendations",
-    description: "Receive college suggestions based on your rank, category, and preferred branches.",
+    description: "See safe, likely and reach options based on your rank, category, and preferred branches.",
   },
   {
     icon: Target,
-    title: "Real-time Cutoffs",
-    description: "Access updated cutoff data from official seat matrices, refreshed every counselling round.",
+    title: "Official Cutoff Data",
+    description: "Predictions use KEA's published closing ranks, round by round, for every reservation category.",
   },
   {
     icon: BookOpen,
@@ -44,19 +48,27 @@ const features = [
   },
   {
     icon: Shield,
-    title: "Trusted & Secure",
-    description: "Your data is safe with us. Built with enterprise-grade security for peace of mind.",
+    title: "Your Data Stays Yours",
+    description: "Your rank and shortlist are visible only to you. The predictor works without an account.",
   },
 ];
 
-const stats = [
-  { value: "50,000+", label: "Students Helped" },
-  { value: "500+", label: "Colleges Listed" },
-  { value: "95%", label: "Accuracy Rate" },
-  { value: "24/7", label: "AI Support" },
-];
-
 const Index = () => {
+  const navigate = useNavigate();
+  const [rank, setRank] = useState("");
+  const [category, setCategory] = useState("GM");
+  const [rankError, setRankError] = useState<string | null>(null);
+
+  function goPredict(e: React.FormEvent) {
+    e.preventDefault();
+    const r = Number(rank.replace(/,/g, ""));
+    if (!Number.isInteger(r) || r < 1) {
+      setRankError("Enter your KCET rank, e.g. 12450.");
+      return;
+    }
+    navigate(`/predictor?rank=${r}&category=${encodeURIComponent(category)}`);
+  }
+
   return (
     <Layout>
       {/* Hero Section */}
@@ -77,7 +89,7 @@ const Index = () => {
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-foreground/10 backdrop-blur-sm border border-primary-foreground/20 mb-8">
                 <Sparkles className="h-4 w-4 text-accent" />
                 <span className="text-primary-foreground/90 text-sm font-medium">
-                  Karnataka's #1 CET Counselling Platform
+                  Free KCET counselling companion
                 </span>
               </div>
             </motion.div>
@@ -98,8 +110,8 @@ const Index = () => {
               transition={{ duration: 0.6, delay: 0.2 }}
               className="text-lg md:text-xl text-primary-foreground/80 mb-10 max-w-2xl mx-auto"
             >
-              AI-powered counselling, smart college recommendations, and real-time cutoffs – 
-              everything you need to make the best decision for your engineering future.
+              College predictions from official KEA closing ranks, an AI counsellor and a step-by-step
+              counselling guide: everything you need to plan your engineering admission.
             </motion.p>
 
             <motion.div
@@ -108,9 +120,9 @@ const Index = () => {
               transition={{ duration: 0.6, delay: 0.3 }}
               className="flex flex-col sm:flex-row gap-4 justify-center"
             >
-              <Link to="/auth?mode=register">
+              <Link to="/predictor">
                 <Button variant="accent" size="xl" className="group">
-                  Get Started Free
+                  Predict My Colleges
                   <ArrowRight className="ml-2 h-5 w-5 group-hover:translate-x-1 transition-transform" />
                 </Button>
               </Link>
@@ -140,26 +152,24 @@ const Index = () => {
         </motion.div>
       </section>
 
-      {/* Stats Section */}
-      <section className="py-16 bg-background border-b">
+      {/* Quick predictor */}
+      <section className="py-12 bg-background border-b">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            {stats.map((stat, index) => (
-              <motion.div
-                key={stat.label}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                viewport={{ once: true }}
-                className="text-center"
-              >
-                <div className="font-display text-3xl md:text-4xl font-bold text-primary mb-2">
-                  {stat.value}
-                </div>
-                <div className="text-muted-foreground text-sm">{stat.label}</div>
-              </motion.div>
-            ))}
-          </div>
+          <form onSubmit={goPredict} className="max-w-3xl mx-auto grid gap-4 md:grid-cols-[1fr_2fr_auto] items-end" noValidate>
+            <div className="space-y-2">
+              <Label htmlFor="home-rank">Your KCET rank</Label>
+              <Input id="home-rank" inputMode="numeric" value={rank} onChange={(e) => setRank(e.target.value)} placeholder="e.g. 12450" />
+            </div>
+            <CategoryPicker value={category} onChange={setCategory} idPrefix="home-cat" />
+            <Button type="submit" variant="hero" size="lg">
+              Find colleges
+            </Button>
+            {rankError && (
+              <p role="alert" className="text-sm font-medium text-destructive md:col-span-3">
+                {rankError}
+              </p>
+            )}
+          </form>
         </div>
       </section>
 
@@ -224,8 +234,8 @@ const Index = () => {
               Ready to Start Your Journey?
             </h2>
             <p className="text-primary-foreground/80 text-lg mb-8">
-              Join thousands of students who made smarter college decisions with CET Navigator. 
-              It's free, easy, and designed just for KCET aspirants.
+              Create a free account to save your rank, build a shortlist for option entry,
+              and get answers from the AI counsellor.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link to="/auth?mode=register">
@@ -257,7 +267,7 @@ const Index = () => {
           >
             <Users className="h-12 w-12 text-primary mx-auto mb-6" />
             <h2 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-4">
-              Trusted by Students Across Karnataka
+              Built for Students Across Karnataka
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto mb-8">
               Whether you're from a metro city or a rural area, CET Navigator gives everyone 
