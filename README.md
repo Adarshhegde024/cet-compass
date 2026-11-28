@@ -47,6 +47,10 @@ supabase secrets set GEMINI_API_KEY=<key from aistudio.google.com>
 supabase functions deploy counsellor
 ```
 
+## Bundled data
+
+`data/kea/` has KEA's official **2025** engineering closing ranks for Rounds 1, 2 and 3 (229 colleges, 118 courses, 44,412 closing ranks), converted from KEA's PDFs with `scripts/kea/`. Load them on the Admin page, one file per round.
+
 ## Importing cutoff data
 
 Sign in as admin → **Dashboard → Admin: import cutoff data**, choose the year and round, and upload a CSV.

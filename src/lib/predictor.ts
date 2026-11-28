@@ -35,6 +35,44 @@ export interface Prediction {
  * the line are still worth listing.
  */
 export const REACH_MARGIN = 0.15;
+
+/** Older and alternative spellings students type, mapped to the names stored in the data. */
+const CITY_ALIASES: Record<string, string[]> = {
+  bengaluru: ["bangalore", "banglore", "bengaluru"],
+  mysuru: ["mysore", "mysuru"],
+  mangaluru: ["mangalore", "mangaluru"],
+  belagavi: ["belgaum", "belagavi"],
+  kalaburagi: ["gulbarga", "kalaburagi", "kalburgi"],
+  hubballi: ["hubli", "hubballi"],
+  ballari: ["bellary", "ballari"],
+  vijayapura: ["bijapur", "vijayapura"],
+  shivamogga: ["shimoga", "shivamogga"],
+  tumakuru: ["tumkur", "tumakuru"],
+  davanagere: ["davangere", "davanagere"],
+  chikkamagaluru: ["chikmagalur", "chikkamagaluru"],
+};
+
+function cityTerms(input: string): string[] {
+  const q = input.trim().toLowerCase();
+  for (const aliases of Object.values(CITY_ALIASES)) {
+    if (aliases.some((a) => a.startsWith(q) || q.startsWith(a))) return aliases;
+  }
+  return [q];
+}
+
+/**
+ * Does a branch match what the student typed? Short inputs ("CS", "AI", "ECE") match
+ * branch codes or whole words, so "CS" doesn't match "ElectroniCS"; longer inputs match anywhere in the name.
+ */
+export function branchMatches(filter: string, code: string, name: string): boolean {
+  const f = filter.trim().toLowerCase();
+  if (!f) return true;
+  const c = code.toLowerCase();
+  if (c === f || c.startsWith(`${f}-`) || c.startsWith(f)) return true;
+  const n = name.toLowerCase();
+  if (f.length <= 3) return new RegExp(`\\b${f.replace(/[^a-z0-9]/g, "")}\\b`).test(n);
+  return n.includes(f);
+}
 /** Below this share of the closing rank, an option is "safe". */
 export const SAFE_MARGIN = 0.85;
 
@@ -62,17 +100,16 @@ export interface PredictOptions {
 export function predict(rows: CutoffRow[], opts: PredictOptions): Prediction[] {
   const eligible = new Set(eligibleCategories(opts.category));
   const branchFilters = (opts.branches ?? []).map((b) => b.trim().toLowerCase()).filter(Boolean);
-  const cityFilter = opts.city?.trim().toLowerCase();
+  const cityFilter = opts.city?.trim() ? cityTerms(opts.city) : null;
 
   const best = new Map<string, CutoffRow>();
   for (const row of rows) {
     if (!eligible.has(row.category.toUpperCase())) continue;
-    if (branchFilters.length) {
-      const code = row.branch_code.toLowerCase();
-      const name = row.branch_name.toLowerCase();
-      if (!branchFilters.some((f) => code === f || name.includes(f))) continue;
+    if (branchFilters.length && !branchFilters.some((f) => branchMatches(f, row.branch_code, row.branch_name))) continue;
+    if (cityFilter) {
+      const hay = `${row.colleges?.city ?? ""} ${row.colleges?.name ?? ""}`.toLowerCase();
+      if (!cityFilter.some((t) => hay.includes(t))) continue;
     }
-    if (cityFilter && !(row.colleges?.city ?? "").toLowerCase().includes(cityFilter)) continue;
     const key = `${row.college_code}|${row.branch_code}`;
     const current = best.get(key);
     if (!current || row.closing_rank > current.closing_rank) best.set(key, row);
