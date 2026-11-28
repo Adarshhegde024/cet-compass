@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, GraduationCap, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
 
 const navLinks = [
   { href: "/", label: "Home" },
   { href: "/how-it-works", label: "How CET Works" },
+  { href: "/predictor", label: "Predictor" },
   { href: "/colleges", label: "Colleges" },
   { href: "/about", label: "About" },
 ];
@@ -16,6 +18,14 @@ export const Header = () => {
   const [isDark, setIsDark] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+
+  async function handleSignOut() {
+    setIsOpen(false);
+    await signOut();
+    navigate("/");
+  }
 
   useEffect(() => {
     const handleScroll = () => {
@@ -81,6 +91,7 @@ export const Header = () => {
               size="icon"
               onClick={toggleTheme}
               className="rounded-full"
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             >
               <AnimatePresence mode="wait">
                 {isDark ? (
@@ -106,16 +117,31 @@ export const Header = () => {
                 )}
               </AnimatePresence>
             </Button>
-            <Link to="/auth">
-              <Button variant="outline" size="sm">
-                Login
-              </Button>
-            </Link>
-            <Link to="/auth?mode=register">
-              <Button variant="hero" size="sm">
-                Register
-              </Button>
-            </Link>
+            {user ? (
+              <>
+                <Link to="/dashboard">
+                  <Button variant="hero" size="sm">
+                    Dashboard
+                  </Button>
+                </Link>
+                <Button variant="outline" size="sm" onClick={() => void handleSignOut()}>
+                  Log out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link to="/auth">
+                  <Button variant="outline" size="sm">
+                    Login
+                  </Button>
+                </Link>
+                <Link to="/auth?mode=register">
+                  <Button variant="hero" size="sm">
+                    Register
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
 
           {/* Mobile Menu Button */}
@@ -125,6 +151,7 @@ export const Header = () => {
               size="icon"
               onClick={toggleTheme}
               className="rounded-full"
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             >
               {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </Button>
@@ -132,6 +159,8 @@ export const Header = () => {
               variant="ghost"
               size="icon"
               onClick={() => setIsOpen(!isOpen)}
+              aria-label={isOpen ? "Close menu" : "Open menu"}
+              aria-expanded={isOpen}
             >
               {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </Button>
@@ -164,16 +193,31 @@ export const Header = () => {
                 </Link>
               ))}
               <div className="pt-4 space-y-2">
-                <Link to="/auth" onClick={() => setIsOpen(false)}>
-                  <Button variant="outline" className="w-full">
-                    Login
-                  </Button>
-                </Link>
-                <Link to="/auth?mode=register" onClick={() => setIsOpen(false)}>
-                  <Button variant="hero" className="w-full">
-                    Register as Student
-                  </Button>
-                </Link>
+                {user ? (
+                  <>
+                    <Link to="/dashboard" onClick={() => setIsOpen(false)}>
+                      <Button variant="hero" className="w-full">
+                        Dashboard
+                      </Button>
+                    </Link>
+                    <Button variant="outline" className="w-full" onClick={() => void handleSignOut()}>
+                      Log out
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/auth" onClick={() => setIsOpen(false)}>
+                      <Button variant="outline" className="w-full">
+                        Login
+                      </Button>
+                    </Link>
+                    <Link to="/auth?mode=register" onClick={() => setIsOpen(false)}>
+                      <Button variant="hero" className="w-full">
+                        Register as Student
+                      </Button>
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </motion.div>

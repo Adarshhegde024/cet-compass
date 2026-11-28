@@ -1,0 +1,6 @@
+# Minimal Supabase CLI config for this project.
+# Link it with:  supabase link --project-ref <your-project-ref>
+project_id = "cet-navigator"
+
+[functions.counsellor]
+verify_jwt = true

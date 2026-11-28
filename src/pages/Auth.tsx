@@ -1,16 +1,33 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link, useNavigate, Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowLeft } from "lucide-react";
+import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowLeft, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+type Mode = "login" | "register" | "forgot";
+
+/** Only allow redirects back to pages on this site. */
+function safeNext(next: string | null): string {
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+}
+
 const Auth = () => {
   const [searchParams] = useSearchParams();
-  const [isLogin, setIsLogin] = useState(true);
+  const navigate = useNavigate();
+  const { user, loading } = useAuth();
+  const [mode, setMode] = useState<Mode>("login");
+  const isLogin = mode === "login";
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const next = safeNext(searchParams.get("next"));
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -18,14 +35,66 @@ const Auth = () => {
   });
 
   useEffect(() => {
-    const mode = searchParams.get("mode");
-    setIsLogin(mode !== "register");
+    setMode(searchParams.get("mode") === "register" ? "register" : "login");
   }, [searchParams]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    setError(null);
+    setNotice(null);
+  }, [mode]);
+
+  if (!loading && user) return <Navigate to={next} replace />;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Implement authentication with Supabase
-    console.log("Form submitted:", formData);
+    setError(null);
+    setNotice(null);
+    if (!supabase) {
+      setError("Login isn't available yet: the database isn't connected.");
+      return;
+    }
+    const email = formData.email.trim();
+    if (mode !== "forgot" && formData.password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (mode === "login") {
+        const { error: err } = await supabase.auth.signInWithPassword({ email, password: formData.password });
+        if (err) throw err;
+        toast.success("Welcome back!");
+        navigate(next, { replace: true });
+      } else if (mode === "register") {
+        const { data, error: err } = await supabase.auth.signUp({
+          email,
+          password: formData.password,
+          options: {
+            data: { full_name: formData.name.trim() },
+            emailRedirectTo: `${window.location.origin}/dashboard`,
+          },
+        });
+        if (err) throw err;
+        if (data.session) {
+          toast.success("Account created!");
+          navigate("/dashboard", { replace: true });
+        } else {
+          setNotice(`We sent a confirmation link to ${email}. Open it to activate your account, then log in.`);
+        }
+      } else {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (err) throw err;
+        setNotice(`If an account exists for ${email}, a password reset link is on its way.`);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      setError(message === "Invalid login credentials" ? "Email or password is incorrect." : message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -108,17 +177,24 @@ const Auth = () => {
                   </span>
                 </div>
                 <CardTitle className="text-2xl font-display">
-                  {isLogin ? "Login to Your Account" : "Create Your Account"}
+                  {mode === "login" ? "Login to Your Account" : mode === "register" ? "Create Your Account" : "Reset Your Password"}
                 </CardTitle>
                 <CardDescription>
-                  {isLogin
+                  {mode === "login"
                     ? "Enter your credentials to access your dashboard"
-                    : "Fill in your details to get started"}
+                    : mode === "register"
+                      ? "Fill in your details to get started"
+                      : "Enter your email and we'll send you a reset link"}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {!isLogin && (
+                {!isSupabaseConfigured && (
+                  <p className="mb-4 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                    Accounts aren't available yet: the database isn't connected. You can still use the college predictor.
+                  </p>
+                )}
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                  {mode === "register" && (
                     <div className="space-y-2">
                       <Label htmlFor="name">Full Name</Label>
                       <div className="relative">
@@ -154,6 +230,7 @@ const Auth = () => {
                     </div>
                   </div>
 
+                  {mode !== "forgot" && (
                   <div className="space-y-2">
                     <Label htmlFor="password">Password</Label>
                     <div className="relative">
@@ -162,7 +239,9 @@ const Auth = () => {
                         id="password"
                         name="password"
                         type={showPassword ? "text" : "password"}
-                        placeholder="Enter your password"
+                        placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
+                        autoComplete={mode === "register" ? "new-password" : "current-password"}
+                        minLength={8}
                         value={formData.password}
                         onChange={handleInputChange}
                         className="pl-10 pr-10"
@@ -171,6 +250,7 @@ const Auth = () => {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       >
                         {showPassword ? (
@@ -182,10 +262,13 @@ const Auth = () => {
                     </div>
                   </div>
 
+                  )}
+
                   {isLogin && (
                     <div className="flex justify-end">
                       <button
                         type="button"
+                        onClick={() => setMode("forgot")}
                         className="text-sm text-primary hover:underline"
                       >
                         Forgot password?
@@ -193,8 +276,20 @@ const Auth = () => {
                     </div>
                   )}
 
-                  <Button type="submit" variant="hero" size="lg" className="w-full">
-                    {isLogin ? "Login" : "Create Account"}
+                  {error && (
+                    <p role="alert" className="text-sm font-medium text-destructive">
+                      {error}
+                    </p>
+                  )}
+                  {notice && (
+                    <p role="status" className="rounded-lg bg-primary/10 p-3 text-sm text-foreground">
+                      {notice}
+                    </p>
+                  )}
+
+                  <Button type="submit" variant="hero" size="lg" className="w-full" disabled={submitting}>
+                    {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {mode === "login" ? "Login" : mode === "register" ? "Create Account" : "Send Reset Link"}
                   </Button>
                 </form>
 
@@ -203,7 +298,7 @@ const Auth = () => {
                     {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
                     <button
                       type="button"
-                      onClick={() => setIsLogin(!isLogin)}
+                      onClick={() => setMode(isLogin ? "register" : "login")}
                       className="text-primary font-semibold hover:underline"
                     >
                       {isLogin ? "Register" : "Login"}
@@ -211,13 +306,6 @@ const Auth = () => {
                   </p>
                 </div>
 
-                <div className="mt-6 pt-6 border-t">
-                  <Link to="/admin">
-                    <Button variant="ghost" size="sm" className="w-full text-muted-foreground">
-                      Admin Login →
-                    </Button>
-                  </Link>
-                </div>
               </CardContent>
             </Card>
           </motion.div>

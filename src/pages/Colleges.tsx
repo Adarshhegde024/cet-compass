@@ -1,107 +1,62 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import {
-  Building2,
-  MapPin,
-  GraduationCap,
-  TrendingUp,
-  ExternalLink,
-  Search,
-  Filter,
-  Star,
-} from "lucide-react";
+import { Building2, MapPin, GraduationCap, ExternalLink, Search, Filter, Loader2 } from "lucide-react";
+import { NotConnectedNotice } from "@/components/NotConnectedNotice";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import { defaultRound, fetchColleges, fetchGmCutoffs, fetchRounds, type College } from "@/lib/data";
+import { ROUND_LABELS } from "@/lib/kcet";
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
-// Sample college data - will be replaced with real data from database
-const colleges = [
-  {
-    id: 1,
-    name: "R.V. College of Engineering",
-    location: "Bengaluru",
-    type: "Private",
-    branches: ["CSE", "ECE", "ME", "Civil", "ISE"],
-    highestPackage: "₹1.2 Cr",
-    avgPackage: "₹12 LPA",
-    cutoffRange: "100-2000",
-    rating: 4.8,
-    website: "https://rvce.edu.in",
-  },
-  {
-    id: 2,
-    name: "BMS College of Engineering",
-    location: "Bengaluru",
-    type: "Private",
-    branches: ["CSE", "ECE", "ME", "Civil", "ISE", "EEE"],
-    highestPackage: "₹85 LPA",
-    avgPackage: "₹10 LPA",
-    cutoffRange: "200-3000",
-    rating: 4.7,
-    website: "https://bmsce.ac.in",
-  },
-  {
-    id: 3,
-    name: "PES University",
-    location: "Bengaluru",
-    type: "Private",
-    branches: ["CSE", "ECE", "ME", "EEE", "Biotech"],
-    highestPackage: "₹1 Cr",
-    avgPackage: "₹14 LPA",
-    cutoffRange: "50-1500",
-    rating: 4.6,
-    website: "https://pes.edu",
-  },
-  {
-    id: 4,
-    name: "MSRIT",
-    location: "Bengaluru",
-    type: "Private",
-    branches: ["CSE", "ECE", "ME", "Civil", "ISE", "EEE"],
-    highestPackage: "₹60 LPA",
-    avgPackage: "₹9 LPA",
-    cutoffRange: "500-5000",
-    rating: 4.5,
-    website: "https://msrit.edu",
-  },
-  {
-    id: 5,
-    name: "NIE Mysore",
-    location: "Mysuru",
-    type: "Government",
-    branches: ["CSE", "ECE", "ME", "Civil", "EEE"],
-    highestPackage: "₹45 LPA",
-    avgPackage: "₹7 LPA",
-    cutoffRange: "1000-8000",
-    rating: 4.4,
-    website: "https://nie.ac.in",
-  },
-  {
-    id: 6,
-    name: "UVCE Bangalore",
-    location: "Bengaluru",
-    type: "Government",
-    branches: ["CSE", "ECE", "ME", "Civil", "EEE", "Arch"],
-    highestPackage: "₹50 LPA",
-    avgPackage: "₹6 LPA",
-    cutoffRange: "800-10000",
-    rating: 4.3,
-    website: "https://uvce.ac.in",
-  },
-];
+const TYPES = ["Government", "Aided", "Private", "University", "Autonomous"];
+
+interface CollegeCard extends College {
+  branches: { code: string; name: string; gm: number | null }[];
+}
 
 const Colleges = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedType, setSelectedType] = useState<string | null>(null);
 
-  const filteredColleges = colleges.filter((college) => {
-    const matchesSearch = college.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      college.location.toLowerCase().includes(searchTerm.toLowerCase());
+  const roundsQuery = useQuery({ queryKey: ["rounds"], queryFn: fetchRounds, enabled: isSupabaseConfigured });
+  const round = defaultRound(roundsQuery.data ?? []);
+  const collegesQuery = useQuery({ queryKey: ["colleges"], queryFn: fetchColleges, enabled: isSupabaseConfigured });
+  const gmQuery = useQuery({
+    queryKey: ["cutoffs-gm", round?.year, round?.round],
+    queryFn: () => fetchGmCutoffs(round!.year, round!.round),
+    enabled: Boolean(round),
+    staleTime: 10 * 60_000,
+  });
+
+  const cards = useMemo<CollegeCard[]>(() => {
+    const branchMap = new Map<string, Map<string, { code: string; name: string; gm: number | null }>>();
+    for (const r of gmQuery.data ?? []) {
+      const m = branchMap.get(r.college_code) ?? new Map();
+      m.set(r.branch_code, { code: r.branch_code, name: r.branch_name, gm: r.closing_rank });
+      branchMap.set(r.college_code, m);
+    }
+    return (collegesQuery.data ?? []).map((c) => ({
+      ...c,
+      branches: [...(branchMap.get(c.code)?.values() ?? [])].sort((a, b) => (a.gm ?? Infinity) - (b.gm ?? Infinity)),
+    }));
+  }, [collegesQuery.data, gmQuery.data]);
+
+  const filteredColleges = cards.filter((college) => {
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      college.name.toLowerCase().includes(q) ||
+      (college.city ?? "").toLowerCase().includes(q) ||
+      college.code.toLowerCase().includes(q);
     const matchesType = !selectedType || college.type === selectedType;
     return matchesSearch && matchesType;
   });
+
+  const loading = collegesQuery.isLoading || roundsQuery.isLoading;
 
   return (
     <Layout>
@@ -118,8 +73,8 @@ const Colleges = () => {
               Explore Engineering Colleges
             </h1>
             <p className="text-primary-foreground/80 text-lg mb-8">
-              Discover all engineering colleges in Karnataka with detailed information, 
-              cutoffs, and placement statistics.
+              Browse Karnataka engineering colleges and their branch-wise General Merit
+              closing ranks from the latest KCET counselling round.
             </p>
             
             {/* Search Bar */}
@@ -127,7 +82,7 @@ const Colleges = () => {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search colleges by name or location..."
+                placeholder="Search by college name, code or city..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-12 h-14 text-lg bg-card/90 backdrop-blur-sm border-0 shadow-lg"
@@ -152,20 +107,16 @@ const Colleges = () => {
             >
               All
             </Button>
-            <Button
-              variant={selectedType === "Government" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setSelectedType("Government")}
-            >
-              Government
-            </Button>
-            <Button
-              variant={selectedType === "Private" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setSelectedType("Private")}
-            >
-              Private
-            </Button>
+            {TYPES.map((t) => (
+              <Button
+                key={t}
+                variant={selectedType === t ? "default" : "outline"}
+                size="sm"
+                onClick={() => setSelectedType(t)}
+              >
+                {t}
+              </Button>
+            ))}
           </div>
         </div>
       </section>
@@ -176,16 +127,31 @@ const Colleges = () => {
           <div className="flex items-center justify-between mb-8">
             <p className="text-muted-foreground">
               Showing <span className="font-semibold text-foreground">{filteredColleges.length}</span> colleges
+              {round && (
+                <>
+                  {" "}· GM closing ranks from {round.year} {ROUND_LABELS[round.round] ?? round.round}
+                </>
+              )}
             </p>
           </div>
+
+          {!isSupabaseConfigured && <NotConnectedNotice feature="The college list" />}
+          {loading && (
+            <div className="flex justify-center py-16" role="status" aria-label="Loading colleges">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          )}
+          {collegesQuery.isError && (
+            <p className="text-center text-destructive py-8">Couldn't load colleges: {(collegesQuery.error as Error).message}</p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredColleges.map((college, index) => (
               <motion.div
-                key={college.id}
+                key={college.code}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: index * 0.05 }}
+                transition={{ duration: 0.4, delay: Math.min(index, 12) * 0.04 }}
               >
                 <Card variant="feature" className="h-full flex flex-col">
                   <CardHeader className="pb-3">
@@ -196,74 +162,41 @@ const Colleges = () => {
                         </CardTitle>
                         <div className="flex items-center gap-2 text-muted-foreground text-sm">
                           <MapPin className="h-4 w-4" />
-                          {college.location}
+                          {college.city ?? "—"} · {college.code}
                         </div>
                       </div>
-                      <Badge variant={college.type === "Government" ? "default" : "secondary"}>
-                        {college.type}
-                      </Badge>
+                      {college.type && (
+                        <Badge variant={college.type === "Government" ? "default" : "secondary"}>{college.type}</Badge>
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent className="flex-1 flex flex-col">
-                    {/* Branches */}
+                    {/* Branches with GM closing rank */}
                     <div className="mb-4">
                       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                         <GraduationCap className="h-4 w-4" />
-                        Branches
+                        Branches · GM closing rank
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        {college.branches.slice(0, 4).map((branch) => (
-                          <span
-                            key={branch}
-                            className="px-2 py-0.5 bg-muted text-muted-foreground text-xs rounded-md"
-                          >
-                            {branch}
-                          </span>
-                        ))}
-                        {college.branches.length > 4 && (
-                          <span className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded-md">
-                            +{college.branches.length - 4}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className="grid grid-cols-2 gap-4 mb-4">
-                      <div>
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <TrendingUp className="h-3 w-3" />
-                          Highest Package
-                        </div>
-                        <div className="font-semibold text-success text-sm">
-                          {college.highestPackage}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <TrendingUp className="h-3 w-3" />
-                          Avg Package
-                        </div>
-                        <div className="font-semibold text-foreground text-sm">
-                          {college.avgPackage}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Cutoff & Rating */}
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="text-sm">
-                        <span className="text-muted-foreground">Cutoff Range: </span>
-                        <span className="font-medium text-foreground">{college.cutoffRange}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Star className="h-4 w-4 fill-accent text-accent" />
-                        <span className="font-semibold text-sm">{college.rating}</span>
-                      </div>
+                      {college.branches.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No cutoff data for this round.</p>
+                      ) : (
+                        <ul className="space-y-1">
+                          {college.branches.slice(0, 5).map((b) => (
+                            <li key={b.code} className="flex justify-between gap-3 text-sm">
+                              <span className="truncate" title={b.name}>{b.name}</span>
+                              <span className="font-medium tabular-nums">{b.gm?.toLocaleString("en-IN") ?? "—"}</span>
+                            </li>
+                          ))}
+                          {college.branches.length > 5 && (
+                            <li className="text-xs text-primary">+{college.branches.length - 5} more branches</li>
+                          )}
+                        </ul>
+                      )}
                     </div>
 
                     {/* Actions */}
                     <div className="mt-auto pt-4 border-t">
+                      {college.website ? (
                       <a
                         href={college.website}
                         target="_blank"
@@ -275,6 +208,9 @@ const Colleges = () => {
                           Visit Website
                         </Button>
                       </a>
+                      ) : (
+                        <p className="text-xs text-muted-foreground text-center">Website not listed</p>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -283,7 +219,7 @@ const Colleges = () => {
           </div>
 
           {/* Empty State */}
-          {filteredColleges.length === 0 && (
+          {!loading && isSupabaseConfigured && filteredColleges.length === 0 && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -294,7 +230,7 @@ const Colleges = () => {
                 No colleges found
               </h3>
               <p className="text-muted-foreground">
-                Try adjusting your search or filters
+                {cards.length === 0 ? "College data hasn't been imported yet." : "Try adjusting your search or filters"}
               </p>
             </motion.div>
           )}
@@ -314,11 +250,13 @@ const Colleges = () => {
               Need Personalized Recommendations?
             </h2>
             <p className="text-muted-foreground text-lg mb-6 max-w-2xl mx-auto">
-              Register and get AI-powered college suggestions based on your rank, category, and preferences.
+              Enter your rank and category to see the colleges and branches you can realistically get.
             </p>
-            <Button variant="hero" size="lg">
-              Get Smart Recommendations
-            </Button>
+            <Link to="/predictor">
+              <Button variant="hero" size="lg">
+                Get Smart Recommendations
+              </Button>
+            </Link>
           </motion.div>
         </div>
       </section>
