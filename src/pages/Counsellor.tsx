@@ -102,17 +102,21 @@ const Counsellor = () => {
 
   return (
     <Layout>
-      <section className="pt-24 pb-8 gradient-hero">
-        <div className="container mx-auto px-4 max-w-3xl">
-          <h1 className="font-display text-3xl md:text-4xl font-bold text-primary-foreground flex items-center gap-3">
-            <Bot className="h-9 w-9 text-accent" aria-hidden />
-            AI Counsellor
+      <section className="pt-24 pb-8 bg-gradient-to-b from-primary/5 via-background to-muted/20 border-b border-border/40">
+        <div className="container mx-auto px-4 max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            Real-Time AI Counselling Assistant
+          </div>
+          <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground flex items-center gap-3">
+            <Bot className="h-8 w-8 text-primary" aria-hidden />
+            KCET AI Counsellor
           </h1>
-          <p className="text-primary-foreground/80 mt-2">
-            Ask about KCET counselling, option entry and your predicted colleges.
+          <p className="text-muted-foreground text-sm md:text-base leading-relaxed">
+            Ask any question about KCET document verification, fees, choice rounds (1/2/3/4), and option ordering.
             {rank && category
-              ? ` It knows your rank (${rank.toLocaleString("en-IN")}, ${category})${context.predictions.length ? ` and your ${context.predictions.length} matching options` : ""}.`
-              : " Add your rank on the dashboard for personalised answers."}
+              ? ` Grounded with your rank (${rank.toLocaleString("en-IN")}, Category ${category})${context.predictions.length ? ` and ${context.predictions.length} predicted college options` : ""}.`
+              : " Tip: Save your rank on the dashboard for personalized admission advice."}
           </p>
         </div>
       </section>

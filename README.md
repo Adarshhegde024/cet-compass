@@ -37,14 +37,25 @@ npm run dev                  # http://localhost:8080
    where id = (select id from auth.users where email = 'you@example.com');
    ```
 
-### AI counsellor (Gemini)
+### AI counsellor (Groq Llama 3.3 / OpenAI)
+
+The AI Counsellor supports high-speed, real-time AI providers:
+- **Groq (Meta Llama 3.3 70B)**: Ultra-fast real-time inference (300-500 tokens/sec) and a 100% free API key tier at [console.groq.com](https://console.groq.com).
+- **OpenAI (GPT-4o-mini / GPT-4o)**: Standard industry model from [platform.openai.com](https://platform.openai.com).
 
 ```sh
-npm i -g supabase
-supabase link --project-ref <your-project-ref>
-supabase secrets set GEMINI_API_KEY=<key from aistudio.google.com>
-# optional: supabase secrets set GEMINI_MODEL=gemini-flash-latest ALLOWED_ORIGIN=https://your-site
-supabase functions deploy counsellor
+# 1. Link your Supabase project (project-ref is hegludkglgmoecphzkur)
+npx supabase link --project-ref hegludkglgmoecphzkur
+
+# 2. Set your API key secret (choose Groq or OpenAI):
+# Option A - Groq (Recommended: Fast & Free):
+npx supabase secrets set GROQ_API_KEY=<your-key-from-console.groq.com>
+
+# Option B - OpenAI:
+npx supabase secrets set OPENAI_API_KEY=<your-key-from-platform.openai.com>
+
+# 3. Deploy the counsellor Edge Function
+npx supabase functions deploy counsellor
 ```
 
 ## Bundled data

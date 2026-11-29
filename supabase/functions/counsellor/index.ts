@@ -1,13 +1,30 @@
-// Supabase Edge Function: AI counsellor backed by Google Gemini.
+// Supabase Edge Function: Real-Time AI Counsellor
 //
-// Deploy:   supabase functions deploy counsellor
-// Secrets:  supabase secrets set GEMINI_API_KEY=...  [GEMINI_MODEL=gemini-flash-latest]
+// Supports high-speed, real-time AI providers:
+// 1. Groq (Meta Llama 3.3 70B Versatile - ultra-fast real-time responses & free tier at console.groq.com)
+// 2. OpenAI (GPT-4o-mini / GPT-4o - standard industry model)
+// 3. DeepSeek / OpenRouter / Custom OpenAI-compatible endpoint
 //
-// Only signed-in users can call it (Supabase verifies the JWT before this code runs).
-// The API key never reaches the browser.
+// Deploy:  npx supabase functions deploy counsellor
+// Secrets: npx supabase secrets set GROQ_API_KEY=gsk_...
+//      OR: npx supabase secrets set OPENAI_API_KEY=sk-...
+
+const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? "";
+const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "llama-3.3-70b-versatile";
+
+const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
+const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") ?? "gpt-4o-mini";
+
+const DEEPSEEK_API_KEY = Deno.env.get("DEEPSEEK_API_KEY") ?? "";
+const DEEPSEEK_MODEL = Deno.env.get("DEEPSEEK_MODEL") ?? "deepseek-chat";
+
+const AI_API_KEY = Deno.env.get("AI_API_KEY") ?? "";
+const AI_BASE_URL = Deno.env.get("AI_BASE_URL") ?? "https://api.groq.com/openai/v1";
+const AI_MODEL = Deno.env.get("AI_MODEL") ?? "llama-3.3-70b-versatile";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
+
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
 
 const MAX_MESSAGES = 20;
@@ -20,7 +37,7 @@ const corsHeaders = {
 };
 
 interface ChatMessage {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   content: string;
 }
 
@@ -40,22 +57,25 @@ interface StudentContext {
   predictions?: PredictionSummary[];
 }
 
-const SYSTEM_PROMPT = `You are CET Navigator's counselling assistant for Karnataka CET (KCET) engineering admissions.
-Help students understand KEA counselling: document verification, option entry, seat allotment rounds,
-choices (accept/upgrade/reject), fees, reservation categories (GM, 1, 2A, 2B, 3A, 3B, SC, ST with G/K/R/H quotas)
-and how to order options.
+const SYSTEM_PROMPT = `You are CET Navigator's friendly and professional counselling assistant for Karnataka Common Entrance Test (KCET) engineering admissions.
+Help students and parents navigate KEA counselling:
+- Document verification procedures, study certificates, income/caste certificates, Kannada medium, rural, and HK quota.
+- Online option entry priority strategy (order colleges by preference, not by cutoff).
+- Seat allotment rounds (Round 1, Round 2, Round 3 / Mop-up) and the 4 choice options (Choice 1: Accept & Join, Choice 2: Accept & Upgrade, Choice 3: Reject & Upgrade, Choice 4: Quit).
+- Government vs. private engineering college fee structures and quotas.
 
 Rules:
-- Use ONLY the cutoff numbers given in the "Student data" section. Never invent closing ranks, fees,
-  dates, seat counts or placement figures. If you don't have a number, say so and point to the official
-  KEA website (cetonline.karnataka.gov.in/kea).
-- Dates and rules change every year; tell students to confirm deadlines on the KEA website.
-- Be concise and practical. Use short paragraphs or bullet lists. Answer in the student's language
-  (English or Kannada) if they write in it.
-- Stay on admissions and college choice. Politely decline unrelated requests.`;
+1. Always base college cutoff suggestions on the provided "Student data" section. Never invent closing ranks or seat counts.
+2. If cutoff data is not present for a specific college/branch, politely say so and recommend checking the official KEA website (cetonline.karnataka.gov.in/kea).
+3. Be warm, empathetic, and encouraging. Use concise paragraphs or bullet points.
+4. You can answer in English or Kannada if the student asks in Kannada.
+5. Remind students that cutoffs change annually and official dates must always be verified on KEA's notification board.`;
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 function describeContext(ctx: StudentContext | undefined): string {
@@ -76,7 +96,6 @@ function describeContext(ctx: StudentContext | undefined): string {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!GEMINI_API_KEY) return json({ error: "The AI counsellor isn't configured yet (missing GEMINI_API_KEY)." }, 503);
 
   let body: { messages?: ChatMessage[]; context?: StudentContext };
   try {
@@ -85,34 +104,179 @@ Deno.serve(async (req) => {
     return json({ error: "Invalid JSON body." }, 400);
   }
 
-  const messages = (body.messages ?? [])
+  const rawMessages = (body.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-MAX_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) }));
-  if (!messages.length || messages[messages.length - 1].role !== "user") {
+
+  if (!rawMessages.length || rawMessages[rawMessages.length - 1].role !== "user") {
     return json({ error: "Send at least one question." }, 400);
   }
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\nStudent data:\n${describeContext(body.context)}` }] },
-      contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-      generationConfig: { maxOutputTokens: 1024 },
-    }),
-  });
+  const systemInstruction = `${SYSTEM_PROMPT}\n\nStudent data:\n${describeContext(body.context)}`;
 
-  if (!res.ok) {
-    console.error("Gemini error", res.status, await res.text());
-    return json({ error: res.status === 429 ? "The counsellor is busy right now. Please try again in a minute." : "The counsellor couldn't answer right now." }, 502);
+  // 1. Check for Groq (Fastest real-time inference with Meta Llama 3.3 70B)
+  if (GROQ_API_KEY) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${GROQ_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          messages: [{ role: "system", content: systemInstruction }, ...rawMessages],
+          max_tokens: 1024,
+          temperature: 0.4,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error("Groq API error", res.status, errText);
+        return json({ error: res.status === 429 ? "The counsellor is busy right now. Please try again in a moment." : "The counsellor could not answer right now." }, 502);
+      }
+
+      const data = await res.json();
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      return json({ reply: reply || "I couldn't generate a reply. Please try rephrasing your question." });
+    } catch (e) {
+      console.error("Groq fetch error:", e);
+      return json({ error: "Failed to connect to the AI service." }, 502);
+    }
   }
 
-  const data = await res.json();
-  const reply: string = (data?.candidates?.[0]?.content?.parts ?? [])
-    .map((p: { text?: string }) => p.text ?? "")
-    .join("")
-    .trim();
+  // 2. Check for OpenAI (GPT-4o-mini / GPT-4o)
+  if (OPENAI_API_KEY) {
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: OPENAI_MODEL,
+          messages: [{ role: "system", content: systemInstruction }, ...rawMessages],
+          max_tokens: 1024,
+          temperature: 0.4,
+        }),
+      });
 
-  return json({ reply: reply || "Sorry, I couldn't come up with an answer. Try rephrasing your question." });
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error("OpenAI error", res.status, errText);
+        return json({ error: res.status === 429 ? "The counsellor is busy right now. Please try again in a moment." : "The counsellor could not answer right now." }, 502);
+      }
+
+      const data = await res.json();
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      return json({ reply: reply || "I couldn't generate a reply. Please try rephrasing your question." });
+    } catch (e) {
+      console.error("OpenAI fetch error:", e);
+      return json({ error: "Failed to connect to OpenAI service." }, 502);
+    }
+  }
+
+  // 3. Check for DeepSeek
+  if (DEEPSEEK_API_KEY) {
+    try {
+      const res = await fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: DEEPSEEK_MODEL,
+          messages: [{ role: "system", content: systemInstruction }, ...rawMessages],
+          max_tokens: 1024,
+          temperature: 0.4,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error("DeepSeek error", res.status, errText);
+        return json({ error: "The counsellor could not answer right now." }, 502);
+      }
+
+      const data = await res.json();
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      return json({ reply: reply || "I couldn't generate a reply. Please try rephrasing your question." });
+    } catch (e) {
+      console.error("DeepSeek fetch error:", e);
+      return json({ error: "Failed to connect to DeepSeek service." }, 502);
+    }
+  }
+
+  // 4. Check for Generic OpenAI-Compatible API (e.g. OpenRouter)
+  if (AI_API_KEY) {
+    try {
+      const endpoint = AI_BASE_URL.endsWith("/chat/completions") ? AI_BASE_URL : `${AI_BASE_URL}/chat/completions`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${AI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: AI_MODEL,
+          messages: [{ role: "system", content: systemInstruction }, ...rawMessages],
+          max_tokens: 1024,
+          temperature: 0.4,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error("AI Provider error", res.status, errText);
+        return json({ error: "The counsellor could not answer right now." }, 502);
+      }
+
+      const data = await res.json();
+      const reply = data?.choices?.[0]?.message?.content?.trim();
+      return json({ reply: reply || "I couldn't generate a reply. Please try rephrasing your question." });
+    } catch (e) {
+      console.error("Custom AI fetch error:", e);
+      return json({ error: "Failed to connect to AI service." }, 502);
+    }
+  }
+
+  // 5. Fallback to Gemini if legacy key is present
+  if (GEMINI_API_KEY) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: rawMessages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+          generationConfig: { maxOutputTokens: 1024 },
+        }),
+      });
+
+      if (!res.ok) {
+        console.error("Gemini error", res.status, await res.text());
+        return json({ error: "The counsellor couldn't answer right now." }, 502);
+      }
+
+      const data = await res.json();
+      const reply = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("").trim();
+      return json({ reply: reply || "Sorry, I couldn't come up with an answer. Try rephrasing your question." });
+    } catch (e) {
+      console.error("Gemini fetch error:", e);
+      return json({ error: "Failed to connect to Gemini service." }, 502);
+    }
+  }
+
+  // No key configured
+  return json(
+    {
+      error:
+        "The AI counsellor is not configured yet. Please set GROQ_API_KEY (from console.groq.com) or OPENAI_API_KEY in your Supabase secrets.",
+    },
+    503,
+  );
 });
