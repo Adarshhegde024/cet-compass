@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
-import { requireSupabase } from "@/lib/supabase";
 import { defaultRound, fetchCutoffs, fetchRounds } from "@/lib/data";
 import { predict } from "@/lib/predictor";
 import { eligibleCategories, ROUND_LABELS } from "@/lib/kcet";
+import { askCounsellor } from "@/lib/counsellorAi";
 
 interface Message {
   role: "user" | "assistant";
@@ -77,22 +77,10 @@ const Counsellor = () => {
     setInput("");
     setSending(true);
     try {
-      const { data, error: err } = await requireSupabase().functions.invoke<{ reply?: string; error?: string }>("counsellor", {
-        body: { messages: next, context },
-      });
-      if (err) {
-        let detail = err.message;
-        try {
-          const ctxBody = await (err as { context?: Response }).context?.json();
-          if (ctxBody?.error) detail = ctxBody.error;
-        } catch {
-          /* keep the generic message */
-        }
-        throw new Error(detail);
-      }
-      setMessages([...next, { role: "assistant", content: data?.reply ?? data?.error ?? "No answer." }]);
+      const reply = await askCounsellor(next, context);
+      setMessages([...next, { role: "assistant", content: reply }]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The counsellor couldn't answer right now.");
+      setError(e instanceof Error ? e.message : "The counsellor couldn't answer right now. Please try again.");
       setMessages(messages);
       setInput(question);
     } finally {

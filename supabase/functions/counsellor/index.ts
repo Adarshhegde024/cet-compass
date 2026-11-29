@@ -10,7 +10,7 @@
 //      OR: npx supabase secrets set OPENAI_API_KEY=sk-...
 
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? "";
-const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "llama-3.3-70b-versatile";
+const GROQ_MODEL = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-120b";
 
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
 const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") ?? "gpt-4o-mini";
