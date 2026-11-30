@@ -57,7 +57,7 @@ const FEATURES = [
     icon: Building2,
     title: "229 Karnataka College Explorer",
     description:
-      "Browse Government, Aided, Autonomous, and Private engineering colleges with branch-wise closing ranks and official codes.",
+      "Browse Government, Aided, Autonomous, and Private engineering colleges with branch-wise closing ranks and official KEA college codes.",
     color: "from-amber-500/10 to-orange-500/10 text-amber-600 dark:text-amber-400",
   },
   {
@@ -106,12 +106,13 @@ const PROCESS_STEPS = [
   },
 ];
 
+// Counts from the KEA 2025 data in Supabase (colleges.city).
 const POPULAR_HUBS = [
-  { name: "Bengaluru", count: "110+ Colleges" },
-  { name: "Mysuru", count: "18 Colleges" },
-  { name: "Mangaluru", count: "16 Colleges" },
-  { name: "Hubballi-Dharwad", count: "10 Colleges" },
-  { name: "Belagavi", count: "9 Colleges" },
+  { name: "Bengaluru", city: "Bengaluru", count: "88 Colleges" },
+  { name: "Mysuru", city: "Mysuru", count: "18 Colleges" },
+  { name: "Belagavi", city: "Belagavi", count: "12 Colleges" },
+  { name: "Mangaluru", city: "Mangaluru", count: "11 Colleges" },
+  { name: "Kalaburagi", city: "Kalaburagi", count: "8 Colleges" },
 ];
 
 const POPULAR_BRANCHES = [
@@ -392,8 +393,8 @@ const Index = () => {
                 </div>
                 <h3 className="font-display text-xl font-bold text-foreground">Rank &le; 85% of Cutoff</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Your rank is well inside last year's closing rank. These colleges represent your guaranteed
-                  safety net during Round 1 and Round 2 allotments.
+                  Your rank is well inside last year's closing rank. These are your strongest backup
+                  options for Round 1 and Round 2, though cutoffs can still shift from year to year.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
@@ -535,7 +536,7 @@ const Index = () => {
             </div>
             <div className="flex flex-wrap gap-2">
               {POPULAR_HUBS.map((hub) => (
-                <Link key={hub.name} to={`/colleges?city=${encodeURIComponent(hub.name)}`}>
+                <Link key={hub.name} to={`/colleges?city=${encodeURIComponent(hub.city)}`}>
                   <Badge
                     variant="secondary"
                     className="px-3 py-1.5 text-xs hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"

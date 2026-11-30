@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Building2, MapPin, GraduationCap, ExternalLink, Search, Filter, Loader2 } from "lucide-react";
@@ -20,7 +20,9 @@ interface CollegeCard extends College {
 }
 
 const Colleges = () => {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [params] = useSearchParams();
+  // Homepage city links arrive as /colleges?city=Mysuru
+  const [searchTerm, setSearchTerm] = useState(params.get("city") ?? params.get("q") ?? "");
   const [selectedType, setSelectedType] = useState<string | null>(null);
 
   const roundsQuery = useQuery({ queryKey: ["rounds"], queryFn: fetchRounds, enabled: isSupabaseConfigured });
