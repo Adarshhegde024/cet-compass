@@ -4,7 +4,7 @@ A free KCET (Karnataka CET) counselling companion for engineering aspirants:
 
 - **College predictor**: enter your rank and category and see *safe / likely / reach* college + branch options, using KEA's published closing ranks for every reservation column you're eligible for (your category, its general column, GM-with-quota, and GM).
 - **College explorer**: every college with branch-wise General Merit closing ranks.
-- **AI counsellor**: a Gemini-powered chat that answers counselling questions using *your* predicted options. The key stays on the server.
+- **AI counsellor**: a Groq-powered chat that answers counselling questions using *your* predicted options. The key stays on the server.
 - **Student accounts**: register, log in, reset password, save rank/category/branches, keep a shortlist for option entry.
 - **Admin import**: upload KEA cutoff sheets as CSV; no code changes needed each year.
 
@@ -99,7 +99,7 @@ src/lib/cutoffCsv.ts    CSV import parser (unit-tested)
 src/lib/data.ts         Supabase queries
 src/pages/              Home, Predictor, Colleges, Counsellor, Dashboard, Admin, Auth, ...
 supabase/migrations/    database schema + row-level security
-supabase/functions/     counsellor edge function (Gemini)
+supabase/functions/     counsellor edge function (Groq)
 ```
 
 CET Navigator is an independent student project and is not affiliated with KEA.
